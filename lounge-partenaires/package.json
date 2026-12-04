@@ -1,0 +1,11 @@
+{
+  "name": "lounge-partenaires",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Espace influenceurs & partenaires Lounge Underwear",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": { "node": ">=18" }
+}
