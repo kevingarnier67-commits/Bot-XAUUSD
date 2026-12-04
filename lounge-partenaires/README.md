@@ -9,14 +9,16 @@ cd lounge-partenaires
 npm start            # → http://localhost:3000
 ```
 
-Aucune dépendance à installer (Node 18+). Variables d'environnement facultatives : `PORT`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`.
+Aucune dépendance à installer (Node 18+). Variables d'environnement facultatives : `PORT`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `REGISTRATION_CODE`.
+
+**Code d'inscription** exigé pour créer un compte : `OCELWD26` (majuscules/minuscules indifférentes, modifiable via `REGISTRATION_CODE`).
 
 **Compte admin par défaut** : `admin@lounge.com` / `lounge-admin` (créé au premier démarrage).
 
 ## Fonctionnalités
 
 **Influenceurs / partenaires**
-- Inscription (influenceur·se ou partenaire) : identité, réseaux (Instagram, TikTok, abonnés), adresse, tailles
+- Inscription (influenceur·se ou partenaire) — obligatoires : e-mail, mot de passe, Instagram, Snapchat, code d'inscription (+ prénom/nom) ; facultatifs : TikTok, abonnés, adresse, tailles
 - Code promo personnel généré automatiquement (ex. `LEASTYLE15`)
 - Nouvelle demande : choix des pièces (coloris, taille, quantité), campagne prévue, note pour l'équipe
 - Tableau de bord : statistiques + suivi de chaque commande (Demande reçue → Validée → En préparation → Expédiée → Livrée), transporteur, n° de suivi avec lien direct (Colissimo, Chronopost, DHL, UPS, Mondial Relay)

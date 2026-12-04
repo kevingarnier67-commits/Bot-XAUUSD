@@ -166,9 +166,12 @@ function viewRegister() {
           <div class="field"><label>Téléphone</label><input name="phone" type="tel"></div>
         </div>
         <div class="field"><label>Mot de passe * (6 caractères min.)</label><input name="password" type="password" minlength="6" required></div>
-        <h3 class="fieldset-title">Réseaux</h3>
-        <div class="row three">
-          <div class="field"><label>Instagram</label><input name="instagram" placeholder="@pseudo"></div>
+        <h3 class="fieldset-title">Réseaux sociaux</h3>
+        <div class="row">
+          <div class="field"><label>Instagram *</label><input name="instagram" placeholder="@pseudo" required></div>
+          <div class="field"><label>Snapchat *</label><input name="snapchat" placeholder="@pseudo" required></div>
+        </div>
+        <div class="row">
           <div class="field"><label>TikTok</label><input name="tiktok" placeholder="@pseudo"></div>
           <div class="field"><label>Abonnés</label><input name="followers" placeholder="ex. 25k"></div>
         </div>
@@ -184,6 +187,8 @@ function viewRegister() {
           <div class="field"><label>Taille haut</label><select name="sizeTop">${sizeOptions()}</select></div>
           <div class="field"><label>Taille bas</label><select name="sizeBottom">${sizeOptions()}</select></div>
         </div>
+        <h3 class="fieldset-title">Code d’inscription</h3>
+        <div class="field"><label>Code d’inscription * (communiqué par l’équipe Lounge)</label><input name="registrationCode" required autocomplete="off" style="text-transform:uppercase;letter-spacing:.14em"></div>
         <div class="form-error" id="err"></div>
         <button class="btn block">Créer mon compte</button>
       </form>
@@ -338,8 +343,11 @@ function viewProfile() {
           <div class="field"><label>E-mail</label><input value="${esc(me.email)}" disabled></div>
           <div class="field"><label>Téléphone</label><input name="phone" value="${esc(me.phone)}"></div>
         </div>
-        <div class="row three">
-          <div class="field"><label>Instagram</label><input name="instagram" value="${esc(me.instagram)}"></div>
+        <div class="row">
+          <div class="field"><label>Instagram *</label><input name="instagram" value="${esc(me.instagram)}" required></div>
+          <div class="field"><label>Snapchat *</label><input name="snapchat" value="${esc(me.snapchat)}" required></div>
+        </div>
+        <div class="row">
           <div class="field"><label>TikTok</label><input name="tiktok" value="${esc(me.tiktok)}"></div>
           <div class="field"><label>Abonnés</label><input name="followers" value="${esc(me.followers)}"></div>
         </div>
@@ -398,7 +406,7 @@ async function viewAdmin(tab = 'orders') {
           <td>${esc(u.firstName)} ${esc(u.lastName)}${u.company ? `<br><span class="muted">${esc(u.company)}</span>` : ''}</td>
           <td>${esc(u.type)}</td>
           <td>${esc(u.email)}<br><span class="muted">${esc(u.phone)}</span></td>
-          <td>${u.instagram ? 'IG @' + esc(u.instagram) : ''}${u.tiktok ? '<br>TT @' + esc(u.tiktok) : ''}${u.followers ? '<br>' + esc(u.followers) : ''}</td>
+          <td>${u.instagram ? 'IG @' + esc(u.instagram) : ''}${u.snapchat ? '<br>SC @' + esc(u.snapchat) : ''}${u.tiktok ? '<br>TT @' + esc(u.tiktok) : ''}${u.followers ? '<br>' + esc(u.followers) : ''}</td>
           <td>${esc(u.promoCode)}</td>
           <td>${esc(u.sizes?.top || '—')} / ${esc(u.sizes?.bottom || '—')}</td>
           <td>${fmtDate(u.createdAt)}</td>

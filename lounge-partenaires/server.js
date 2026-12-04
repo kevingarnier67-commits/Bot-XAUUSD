@@ -15,6 +15,8 @@ const DB_FILE = path.join(__dirname, 'data', 'db.json');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'admin@lounge.com').toLowerCase();
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'lounge-admin';
+// Code d'inscription exigé pour créer un compte partenaire
+const REGISTRATION_CODE = (process.env.REGISTRATION_CODE || 'OCELWD26').toUpperCase();
 
 const STATUSES = ['en_attente', 'validee', 'en_preparation', 'expediee', 'livree', 'refusee'];
 
@@ -113,6 +115,7 @@ async function api(req, res, url) {
       password: typeof b.password === 'string' ? b.password : '', // EN CLAIR (prototype)
       phone: str(b.phone, 30),
       instagram: str(b.instagram, 60).replace(/^@/, ''),
+      snapchat: str(b.snapchat, 60).replace(/^@/, ''),
       tiktok: str(b.tiktok, 60).replace(/^@/, ''),
       followers: str(b.followers, 20),
       company: str(b.company, 100),
@@ -121,7 +124,10 @@ async function api(req, res, url) {
       promoCode: '',
       createdAt: new Date().toISOString(),
     };
+    if (str(b.registrationCode, 40).toUpperCase() !== REGISTRATION_CODE) return send(res, 400, { error: 'Code d’inscription invalide.' });
     if (!u.firstName || !u.lastName) return send(res, 400, { error: 'Prénom et nom requis.' });
+    if (!u.instagram) return send(res, 400, { error: 'Votre compte Instagram est requis.' });
+    if (!u.snapchat) return send(res, 400, { error: 'Votre compte Snapchat est requis.' });
     if (!emailRe.test(u.email)) return send(res, 400, { error: 'Adresse e-mail invalide.' });
     if (u.password.length < 6) return send(res, 400, { error: 'Le mot de passe doit contenir au moins 6 caractères.' });
     if (db.users.some((x) => x.email === u.email)) return send(res, 409, { error: 'Un compte existe déjà avec cet e-mail.' });
@@ -149,10 +155,11 @@ async function api(req, res, url) {
 
   if (pathname === '/api/me' && m === 'PATCH') {
     const b = await readBody(req);
-    for (const k of ['firstName', 'lastName', 'phone', 'instagram', 'tiktok', 'followers', 'company']) {
+    for (const k of ['firstName', 'lastName', 'phone', 'instagram', 'snapchat', 'tiktok', 'followers', 'company']) {
       if (!(k in b)) continue;
+      if ((k === 'instagram' || k === 'snapchat') && !str(b[k], 120).replace(/^@/, '')) return send(res, 400, { error: 'Instagram et Snapchat ne peuvent pas être vides.' });
       user[k] = str(b[k], 120);
-      if (k === 'instagram' || k === 'tiktok') user[k] = user[k].replace(/^@/, '');
+      if (['instagram', 'snapchat', 'tiktok'].includes(k)) user[k] = user[k].replace(/^@/, '');
     }
     if ('address' in b) user.address = { ...user.address, line1: str(b.address, 150) };
     if ('zip' in b) user.address = { ...user.address, zip: str(b.zip, 12) };
