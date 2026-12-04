@@ -59,21 +59,40 @@ function trackingUrl(carrier, number) {
 function renderNav() {
   const route = location.hash || '#/';
   const link = (href, label) => `<a href="${href}" class="${route === href ? 'active' : ''}">${label}</a>`;
-  const left = document.getElementById('nav-left');
-  const right = document.getElementById('nav-right');
+  const logout = `<button type="button" class="linklike js-logout">Déconnexion</button>`;
+  let left, right;
   if (!me) {
-    left.innerHTML = link('#/', 'Le programme');
-    right.innerHTML = link('#/connexion', 'Connexion') + link('#/inscription', 'Rejoindre');
+    left = link('#/', 'Le programme');
+    right = link('#/connexion', 'Connexion') + link('#/inscription', 'Rejoindre');
   } else if (me.role === 'admin') {
-    left.innerHTML = link('#/admin', 'Administration');
-    right.innerHTML = `<button class="linklike" id="logout">Déconnexion</button>`;
+    left = link('#/admin', 'Administration');
+    right = logout;
   } else {
-    left.innerHTML = link('#/tableau-de-bord', 'Mes commandes') + link('#/nouvelle-commande', 'Nouvelle demande');
-    right.innerHTML = link('#/profil', 'Mon profil') + `<button class="linklike" id="logout">Déconnexion</button>`;
+    left = link('#/tableau-de-bord', 'Mes commandes') + link('#/nouvelle-commande', 'Nouvelle demande');
+    right = link('#/profil', 'Mon profil') + logout;
   }
-  const lo = document.getElementById('logout');
-  if (lo) lo.onclick = async () => { await api('/api/logout', { method: 'POST' }); me = null; cart = []; location.hash = '#/'; };
+  document.getElementById('nav-left').innerHTML = left;
+  document.getElementById('nav-right').innerHTML = right;
+  document.getElementById('mobile-nav').innerHTML = left + right;
+  closeMenu();
+  document.querySelectorAll('.js-logout').forEach((b) => b.onclick = async () => {
+    await api('/api/logout', { method: 'POST' }); me = null; cart = []; location.hash = '#/';
+  });
 }
+
+function closeMenu() {
+  document.getElementById('mobile-nav').hidden = true;
+  document.getElementById('burger').setAttribute('aria-expanded', 'false');
+  document.body.classList.remove('menu-open');
+}
+document.getElementById('burger').onclick = () => {
+  const nav = document.getElementById('mobile-nav');
+  const open = nav.hidden;
+  nav.hidden = !open;
+  document.getElementById('burger').setAttribute('aria-expanded', String(open));
+  document.body.classList.toggle('menu-open', open);
+};
+window.addEventListener('resize', () => { if (window.innerWidth > 860) closeMenu(); });
 
 const routes = {
   '#/': viewHome,
@@ -194,6 +213,9 @@ function viewRegister() {
       </form>
       <p class="switch-link">Déjà membre ? <a href="#/connexion">Se connecter</a></p>
     </div>`;
+  const syncChoice = () => $app.querySelectorAll('.choice label').forEach((l) => l.classList.toggle('checked', l.querySelector('input').checked));
+  $app.querySelectorAll('.choice input').forEach((i) => i.onchange = syncChoice);
+  syncChoice();
   document.getElementById('f').onsubmit = async (e) => {
     e.preventDefault();
     try {
@@ -209,7 +231,7 @@ function timeline(o) {
   const idx = FLOW.indexOf(o.status);
   const pct = (idx / (FLOW.length - 1)) * 100;
   return `<div class="timeline"><div class="bar" style="width:${pct * 0.8}%"></div>
-    ${FLOW.map((s, i) => `<div class="step ${i <= idx ? 'done' : ''}"><div class="dot"></div>${STATUS[s]}</div>`).join('')}
+    ${FLOW.map((s, i) => `<div class="step ${i <= idx ? 'done' : ''}"><div class="dot"></div><span>${STATUS[s]}</span></div>`).join('')}
   </div>`;
 }
 
@@ -271,6 +293,7 @@ async function viewNewOrder() {
   $app.innerHTML = `
     <div class="container">
       <div class="section-head"><div><div class="eyebrow">Commande spéciale influ</div><h1>Nouvelle demande</h1></div></div>
+      <div class="order-layout">
       <div class="product-grid">
         ${products.map((p) => `
           <div class="product" data-id="${p.id}">
@@ -278,34 +301,37 @@ async function viewNewOrder() {
             <div class="info">
               <h3>${esc(p.name)}</h3>
               <div class="opts">
-                <select class="c">${opt(p.colors)}</select>
-                <select class="s">${opt(p.sizes, p.sizes.includes(me.sizes?.top) && p.category !== 'Culottes' ? me.sizes.top : (p.sizes.includes(me.sizes?.bottom) ? me.sizes.bottom : 'M'))}</select>
-                <input class="q" type="number" min="1" max="5" value="1">
+                <select class="c" aria-label="Coloris">${opt(p.colors)}</select>
+                <select class="s" aria-label="Taille">${opt(p.sizes, p.sizes.includes(me.sizes?.top) && p.category !== 'Culottes' ? me.sizes.top : (p.sizes.includes(me.sizes?.bottom) ? me.sizes.bottom : 'M'))}</select>
+                <input class="q" type="number" inputmode="numeric" min="1" max="5" value="1" aria-label="Quantité">
               </div>
               <button class="btn outline small block add">Ajouter</button>
             </div>
           </div>`).join('')}
       </div>
-      <div class="cart"><div class="wide-form" style="max-width:none">
+      <a href="#" class="cart-fab" id="fab" hidden>Ma sélection (<span id="fabc">0</span>) ↓</a>
+      <div class="cart" id="cart"><div>
         <h3>Ma sélection (<span id="cc">0</span>)</h3>
         <ul class="cart-list" id="cl"></ul>
         <form id="f">
-          <div class="row">
-            <div class="field"><label>Campagne / contenu prévu</label><input name="campaign" placeholder="ex. Reel Instagram — collection hiver"></div>
-            <div class="field"><label>Note pour l’équipe</label><input name="note" placeholder="Date de publication, précisions…"></div>
-          </div>
+          <div class="field"><label>Campagne / contenu prévu</label><input name="campaign" placeholder="ex. Reel Instagram — hiver"></div>
+          <div class="field"><label>Note pour l’équipe</label><textarea name="note" placeholder="Date de publication, précisions…"></textarea></div>
           <div class="form-error" id="err"></div>
-          <button class="btn" id="submit">Envoyer ma demande</button>
+          <button class="btn block" id="submit">Envoyer ma demande</button>
         </form>
       </div></div>
+      </div>
     </div>`;
 
   const renderCart = () => {
     document.getElementById('cc').textContent = cart.length;
     document.getElementById('cl').innerHTML = cart.map((it, i) => `<li><span>${esc(it.name)} — ${esc(it.color)} · ${esc(it.size)} × ${it.qty}</span>
-      <button class="linklike" data-rm="${i}">Retirer</button></li>`).join('') || '<li class="muted">Aucune pièce sélectionnée.</li>';
+      <button type="button" class="linklike" data-rm="${i}">Retirer</button></li>`).join('') || '<li class="muted">Aucune pièce sélectionnée.</li>';
     document.getElementById('submit').disabled = !cart.length;
+    document.getElementById('fabc').textContent = cart.length;
+    document.getElementById('fab').hidden = !cart.length;
   };
+  document.getElementById('fab').onclick = (e) => { e.preventDefault(); document.getElementById('cart').scrollIntoView({ behavior: 'smooth' }); };
   $app.querySelectorAll('.product .add').forEach((b) => b.onclick = () => {
     if (cart.length >= 10) return toast('10 articles maximum par demande.');
     const card = b.closest('.product');
@@ -388,7 +414,7 @@ async function viewAdmin(tab = 'orders') {
       </div>
       <div class="table-wrap">
       ${tab === 'orders' ? `
-        <table><thead><tr><th>N°</th><th>Date</th><th>Partenaire</th><th>Articles</th><th>Statut</th><th>Transporteur</th><th>N° de suivi</th><th></th></tr></thead><tbody>
+        <table class="admin-table"><thead><tr><th>N°</th><th>Date</th><th>Partenaire</th><th>Articles</th><th>Statut</th><th>Transporteur</th><th>N° de suivi</th><th></th></tr></thead><tbody>
         ${orders.map((o) => `<tr data-id="${o.id}">
           <td><strong>${esc(o.number)}</strong></td>
           <td>${fmtDate(o.createdAt)}</td>
@@ -401,7 +427,7 @@ async function viewAdmin(tab = 'orders') {
           <td><button class="btn small save">OK</button></td>
         </tr>`).join('') || '<tr><td colspan="8" class="muted">Aucune commande.</td></tr>'}
         </tbody></table>` : `
-        <table><thead><tr><th>Nom</th><th>Type</th><th>E-mail</th><th>Réseaux</th><th>Code promo</th><th>Tailles</th><th>Inscription</th></tr></thead><tbody>
+        <table class="admin-table"><thead><tr><th>Nom</th><th>Type</th><th>E-mail</th><th>Réseaux</th><th>Code promo</th><th>Tailles</th><th>Inscription</th></tr></thead><tbody>
         ${users.map((u) => `<tr>
           <td>${esc(u.firstName)} ${esc(u.lastName)}${u.company ? `<br><span class="muted">${esc(u.company)}</span>` : ''}</td>
           <td>${esc(u.type)}</td>

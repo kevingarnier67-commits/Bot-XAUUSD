@@ -2,7 +2,9 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <meta name="format-detection" content="telephone=no">
   <title>Lounge — Espace Influenceurs & Partenaires</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -12,9 +14,11 @@
 <body>
   <div class="announcement">Espace réservé aux influenceurs & partenaires Lounge</div>
   <header class="site-header">
+    <button class="burger" id="burger" type="button" aria-label="Menu" aria-expanded="false" aria-controls="mobile-nav"><span></span><span></span><span></span></button>
     <nav class="nav-left" id="nav-left"></nav>
     <a href="#/" class="logo">LOUNGE</a>
     <nav class="nav-right" id="nav-right"></nav>
+    <nav class="mobile-nav" id="mobile-nav" hidden></nav>
   </header>
   <main id="app"></main>
   <footer class="site-footer">
