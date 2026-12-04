@@ -82,7 +82,17 @@ systemctl enable --now lounge-partenaires
 systemctl restart lounge-partenaires
 systemctl reload caddy || systemctl restart caddy
 
-if command -v ufw >/dev/null; then ufw allow 80/tcp || true; ufw allow 443/tcp || true; fi
+if command -v ufw >/dev/null && ufw status | grep -q active; then ufw allow 80/tcp || true; ufw allow 443/tcp || true; fi
+
+# Oracle Cloud : les images Ubuntu bloquent tout sauf SSH via iptables (règle REJECT).
+if command -v iptables >/dev/null && iptables -S INPUT | grep -q -- '-j REJECT'; then
+  echo "==> Ouverture des ports 80 et 443 (pare-feu iptables)"
+  for port in 443 80; do
+    iptables -C INPUT -p tcp --dport "$port" -m state --state NEW -j ACCEPT 2>/dev/null \
+      || iptables -I INPUT 1 -p tcp --dport "$port" -m state --state NEW -j ACCEPT
+  done
+  if command -v netfilter-persistent >/dev/null; then netfilter-persistent save; fi
+fi
 
 echo
 echo "Terminé. Le site sera disponible sur https://$DOMAIN dès que le DNS pointe vers ce serveur."

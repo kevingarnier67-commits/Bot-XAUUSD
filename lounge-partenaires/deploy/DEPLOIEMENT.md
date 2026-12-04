@@ -1,4 +1,26 @@
-# Mise en ligne sur contact-lounge.com (OVH)
+# Mise en ligne sur contact-lounge.com
+
+## Option gratuite : Oracle Cloud « Always Free »
+
+1. **Compte :** inscrivez-vous sur oracle.com/cloud/free. Pour la *Home Region*, choisissez **France Central (Paris)** ou **France South (Marseille)**. Elle ne pourra plus être changée.
+2. **Créer le serveur :** Menu → Compute → Instances → **Create instance**.
+   - Image : **Canonical Ubuntu 24.04**
+   - Shape : **VM.Standard.E2.1.Micro**. Elle porte le badge *Always Free eligible* et suffit largement.
+   - Clés SSH : cliquez **Save private key** et gardez précieusement ce fichier `.key`.
+   - Créez l'instance, puis notez son **Public IP address**.
+3. **Ouvrir les ports web :** sur la page de l'instance, cliquez sur le *Subnet*, puis la *Default Security List*, puis **Add Ingress Rules**.
+   - Source CIDR `0.0.0.0/0`, protocole TCP, port de destination **80**
+   - Même règle pour le port **443**
+4. **DNS chez OVH :** ajoutez une entrée A `@` et une entrée A `www` qui pointent vers l'IP publique (voir l'étape 2 plus bas).
+5. **Installer :** suivez l'étape 3 plus bas, avec deux différences :
+   - utilisez `ssh -i chemin/vers/cle.key ubuntu@IP` et `scp -i chemin/vers/cle.key -r lounge-partenaires ubuntu@IP:~` ;
+   - sur Mac ou Linux, faites d'abord `chmod 600 chemin/vers/cle.key`.
+
+   Le script ouvre aussi le pare-feu interne propre aux serveurs Oracle.
+
+> Oracle peut récupérer une instance gratuite restée inactive pendant 7 jours (CPU très faible). Pour l'éviter, passez le compte en « Pay As You Go » : les ressources Always Free restent gratuites.
+
+## Option payante : VPS OVH (instructions ci-dessous)
 
 Le site a besoin d'un **serveur qui fait tourner Node.js**. Un nom de domaine seul ne suffit pas, et l'hébergement web mutualisé OVH (offres « Perso » et « Pro ») ne fait pas tourner Node.js.
 La solution la plus simple chez OVH est un **VPS** (offre d'entrée de gamme, quelques euros par mois).
