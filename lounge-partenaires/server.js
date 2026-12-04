@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
-const DB_FILE = path.join(__dirname, 'data', 'db.json');
+const DB_FILE = process.env.DB_FILE || path.join(__dirname, 'data', 'db.json');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'admin@lounge.com').toLowerCase();
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'lounge-admin';
@@ -82,17 +82,18 @@ function currentUser(req) {
   return uid ? db.users.find((u) => u.id === uid) : null;
 }
 function publicUser(u) {
-  const { password, ...rest } = u;
+  const { password, promoCode, ...rest } = u;
   return rest;
 }
 function str(v, max = 200) { return typeof v === 'string' ? v.trim().slice(0, max) : ''; }
 const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function openSession(res, user) {
+function openSession(req, user) {
   const sid = crypto.randomBytes(24).toString('hex');
   db.sessions[sid] = user.id;
   saveDb();
-  return { 'Set-Cookie': `sid=${sid}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${60 * 60 * 24 * 30}` };
+  const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
+  return { 'Set-Cookie': `sid=${sid}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${60 * 60 * 24 * 30}${secure}` };
 }
 
 // ---------- API ----------
@@ -121,7 +122,6 @@ async function api(req, res, url) {
       company: str(b.company, 100),
       address: { line1: str(b.address, 150), zip: str(b.zip, 12), city: str(b.city, 80), country: str(b.country, 60) || 'France' },
       sizes: { top: str(b.sizeTop, 5), bottom: str(b.sizeBottom, 5) },
-      promoCode: '',
       createdAt: new Date().toISOString(),
     };
     if (str(b.registrationCode, 40).toUpperCase() !== REGISTRATION_CODE) return send(res, 400, { error: 'Code d’inscription invalide.' });
@@ -131,16 +131,15 @@ async function api(req, res, url) {
     if (!emailRe.test(u.email)) return send(res, 400, { error: 'Adresse e-mail invalide.' });
     if (u.password.length < 6) return send(res, 400, { error: 'Le mot de passe doit contenir au moins 6 caractères.' });
     if (db.users.some((x) => x.email === u.email)) return send(res, 409, { error: 'Un compte existe déjà avec cet e-mail.' });
-    u.promoCode = (u.instagram || u.firstName).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10) + '15';
     db.users.push(u);
-    return send(res, 201, publicUser(u), openSession(res, u));
+    return send(res, 201, publicUser(u), openSession(req, u));
   }
 
   if (pathname === '/api/login' && m === 'POST') {
     const b = await readBody(req);
     const u = db.users.find((x) => x.email === str(b.email, 120).toLowerCase() && x.password === b.password);
     if (!u) return send(res, 401, { error: 'E-mail ou mot de passe incorrect.' });
-    return send(res, 200, publicUser(u), openSession(res, u));
+    return send(res, 200, publicUser(u), openSession(req, u));
   }
 
   if (pathname === '/api/logout' && m === 'POST') {
@@ -179,40 +178,42 @@ async function api(req, res, url) {
     return send(res, 200, db.orders.filter((o) => o.userId === user.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
   }
 
-  if (pathname === '/api/orders' && m === 'POST') {
-    const b = await readBody(req);
-    const items = (Array.isArray(b.items) ? b.items : []).slice(0, 10).map((it) => {
-      const p = PRODUCTS.find((x) => x.id === it.productId);
-      if (!p || !p.colors.includes(it.color) || !p.sizes.includes(it.size)) return null;
-      const qty = Math.min(Math.max(parseInt(it.qty, 10) || 1, 1), 5);
-      return { productId: p.id, name: p.name, color: it.color, size: it.size, qty };
-    });
-    if (!items.length || items.includes(null)) return send(res, 400, { error: 'Sélection de produits invalide.' });
-    const now = new Date().toISOString();
-    const order = {
-      id: crypto.randomUUID(),
-      number: `INF-${++db.seq}`,
-      userId: user.id,
-      items,
-      campaign: str(b.campaign, 120),
-      note: str(b.note, 500),
-      shipping: { ...user.address },
-      status: 'en_attente',
-      carrier: '', tracking: '',
-      history: [{ status: 'en_attente', at: now }],
-      createdAt: now,
-    };
-    db.orders.push(order);
-    saveDb();
-    return send(res, 201, order);
-  }
-
   // ----- Admin -----
   if (pathname.startsWith('/api/admin/')) {
     if (user.role !== 'admin') return send(res, 403, { error: 'Accès réservé à l’équipe Lounge.' });
 
     if (pathname === '/api/admin/users' && m === 'GET') {
       return send(res, 200, db.users.filter((u) => u.role !== 'admin').map(publicUser));
+    }
+    if (pathname === '/api/admin/orders' && m === 'POST') {
+      const b = await readBody(req);
+      const target = db.users.find((u) => u.id === b.userId && u.role !== 'admin');
+      if (!target) return send(res, 400, { error: 'Choisissez un influenceur.' });
+      const items = (Array.isArray(b.items) ? b.items : []).slice(0, 30).map((it) => {
+        const p = PRODUCTS.find((x) => x.id === it.productId);
+        if (!p || !p.colors.includes(it.color) || !p.sizes.includes(it.size)) return null;
+        const qty = Math.min(Math.max(parseInt(it.qty, 10) || 1, 1), 20);
+        return { productId: p.id, name: p.name, color: it.color, size: it.size, qty };
+      });
+      if (!items.length || items.includes(null)) return send(res, 400, { error: 'Ajoutez au moins un produit.' });
+      const now = new Date().toISOString();
+      const order = {
+        id: crypto.randomUUID(),
+        number: `GFT-${++db.seq}`,
+        userId: target.id,
+        items,
+        campaign: str(b.campaign, 120),
+        note: str(b.note, 500),
+        shipping: { ...target.address },
+        status: 'en_attente',
+        carrier: '', tracking: '',
+        history: [{ status: 'en_attente', at: now }],
+        createdBy: user.id,
+        createdAt: now,
+      };
+      db.orders.push(order);
+      saveDb();
+      return send(res, 201, order);
     }
     if (pathname === '/api/admin/orders' && m === 'GET') {
       const byId = Object.fromEntries(db.users.map((u) => [u.id, u]));
@@ -221,6 +222,13 @@ async function api(req, res, url) {
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
     }
     const om = pathname.match(/^\/api\/admin\/orders\/([\w-]+)$/);
+    if (om && m === 'DELETE') {
+      const before = db.orders.length;
+      db.orders = db.orders.filter((x) => x.id !== om[1]);
+      if (db.orders.length === before) return send(res, 404, { error: 'Commande introuvable.' });
+      saveDb();
+      return send(res, 200, { ok: true });
+    }
     if (om && m === 'PATCH') {
       const o = db.orders.find((x) => x.id === om[1]);
       if (!o) return send(res, 404, { error: 'Commande introuvable.' });
@@ -258,7 +266,7 @@ http.createServer(async (req, res) => {
   } catch (e) {
     send(res, 400, { error: e.message || 'Erreur.' });
   }
-}).listen(PORT, () => {
+}).listen(PORT, process.env.HOST || '0.0.0.0', () => {
   console.log(`Espace partenaires Lounge → http://localhost:${PORT}`);
   console.log(`Admin : ${ADMIN_EMAIL} / ${ADMIN_PASSWORD}`);
 });

@@ -5,15 +5,17 @@ let products = [];
 let cart = [];
 
 const STATUS = {
-  en_attente: 'Demande reçue',
+  en_attente: 'Commande créée',
   validee: 'Validée',
   en_preparation: 'En préparation',
   expediee: 'Expédiée',
   livree: 'Livrée',
-  refusee: 'Refusée',
+  refusee: 'Annulée',
 };
 const FLOW = ['en_attente', 'validee', 'en_preparation', 'expediee', 'livree'];
 const SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
+const currentRoute = () => (location.hash || '#/').split('?')[0];
+const routeParam = (k) => new URLSearchParams((location.hash.split('?')[1]) || '').get(k);
 
 // ---------- Utilitaires ----------
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -57,7 +59,7 @@ function trackingUrl(carrier, number) {
 
 // ---------- Navigation ----------
 function renderNav() {
-  const route = location.hash || '#/';
+  const route = currentRoute();
   const link = (href, label) => `<a href="${href}" class="${route === href ? 'active' : ''}">${label}</a>`;
   const logout = `<button type="button" class="linklike js-logout">Déconnexion</button>`;
   let left, right;
@@ -65,10 +67,10 @@ function renderNav() {
     left = link('#/', 'Le programme');
     right = link('#/connexion', 'Connexion') + link('#/inscription', 'Rejoindre');
   } else if (me.role === 'admin') {
-    left = link('#/admin', 'Administration');
+    left = link('#/admin', 'Commandes') + link('#/admin/nouvelle-commande', 'Nouvelle commande') + link('#/admin/influenceurs', 'Influenceurs');
     right = logout;
   } else {
-    left = link('#/tableau-de-bord', 'Mes commandes') + link('#/nouvelle-commande', 'Nouvelle demande');
+    left = link('#/tableau-de-bord', 'Mes commandes offertes');
     right = link('#/profil', 'Mon profil') + logout;
   }
   document.getElementById('nav-left').innerHTML = left;
@@ -99,24 +101,31 @@ const routes = {
   '#/connexion': viewLogin,
   '#/inscription': viewRegister,
   '#/tableau-de-bord': viewDashboard,
-  '#/nouvelle-commande': viewNewOrder,
   '#/profil': viewProfile,
-  '#/admin': viewAdmin,
+  '#/admin': viewAdminOrders,
+  '#/admin/nouvelle-commande': viewAdminNewOrder,
+  '#/admin/influenceurs': viewAdminUsers,
 };
-const PRIVATE = ['#/tableau-de-bord', '#/nouvelle-commande', '#/profil', '#/admin'];
+const PRIVATE = ['#/tableau-de-bord', '#/profil'];
 
 async function router() {
-  let route = location.hash || '#/';
+  let route = currentRoute();
   if (!routes[route]) route = '#/';
-  if (PRIVATE.includes(route) && !me) { location.hash = '#/connexion'; return; }
-  if (route === '#/admin' && me.role !== 'admin') { location.hash = '#/tableau-de-bord'; return; }
+  const isAdminRoute = route.startsWith('#/admin');
+  if ((PRIVATE.includes(route) || isAdminRoute) && !me) { location.hash = '#/connexion'; return; }
+  if (isAdminRoute && me.role !== 'admin') { location.hash = '#/tableau-de-bord'; return; }
+  if (me && me.role === 'admin' && PRIVATE.includes(route)) { location.hash = '#/admin'; return; }
   if (me && ['#/', '#/connexion', '#/inscription'].includes(route)) {
     location.hash = me.role === 'admin' ? '#/admin' : '#/tableau-de-bord';
     return;
   }
   renderNav();
   window.scrollTo(0, 0);
-  await routes[route]();
+  try { await routes[route](); }
+  catch (er) {
+    if (er.status === 401) { me = null; location.hash = '#/connexion'; return; }
+    $app.innerHTML = `<div class="container"><div class="empty"><h3>Une erreur est survenue</h3><p class="muted">${esc(er.message)}</p></div></div>`;
+  }
 }
 
 // ---------- Vues ----------
@@ -126,7 +135,7 @@ function viewHome() {
       <div class="hero-text">
         <div class="eyebrow">Programme influenceurs & partenaires</div>
         <h1>Bienvenue dans la famille Lounge</h1>
-        <p>Votre espace dédié pour demander vos pièces, suivre vos commandes spéciales et retrouver votre code promo personnel.</p>
+        <p>Votre espace dédié pour suivre les pièces que Lounge vous offre, de la préparation jusqu’à la livraison.</p>
         <div class="hero-actions">
           <a class="btn" href="#/inscription">Créer mon compte</a>
           <a class="btn outline" href="#/connexion">Me connecter</a>
@@ -135,9 +144,9 @@ function viewHome() {
       <div class="hero-visual"><span>Comfort · Confidence · Lounge</span></div>
     </section>
     <section class="perks">
-      <div class="perk"><div class="num">01</div><h3>Pièces offertes</h3><p class="muted">Demandez vos essentiels pour vos contenus, dans vos tailles et coloris.</p></div>
-      <div class="perk"><div class="num">02</div><h3>Suivi en temps réel</h3><p class="muted">Validation, préparation, expédition, livraison : suivez chaque étape.</p></div>
-      <div class="perk"><div class="num">03</div><h3>Code promo personnel</h3><p class="muted">Partagez votre code avec votre communauté.</p></div>
+      <div class="perk"><div class="num">01</div><h3>Gifting Lounge</h3><p class="muted">Nos équipes sélectionnent vos pièces, dans vos tailles et coloris.</p></div>
+      <div class="perk"><div class="num">02</div><h3>Suivi en temps réel</h3><p class="muted">Préparation, expédition, livraison : suivez chaque étape de votre colis.</p></div>
+      <div class="perk"><div class="num">03</div><h3>Votre profil</h3><p class="muted">Tenez à jour votre adresse et vos tailles pour vos prochains envois.</p></div>
     </section>`;
 }
 
@@ -227,7 +236,7 @@ function viewRegister() {
 }
 
 function timeline(o) {
-  if (o.status === 'refusee') return `<p class="muted">Cette demande n’a pas pu être acceptée. Contactez-nous pour plus d’informations.</p>`;
+  if (o.status === 'refusee') return `<p class="muted">Cet envoi a été annulé. Contactez-nous pour plus d’informations.</p>`;
   const idx = FLOW.indexOf(o.status);
   const pct = (idx / (FLOW.length - 1)) * 100;
   return `<div class="timeline"><div class="bar" style="width:${pct * 0.8}%"></div>
@@ -251,6 +260,7 @@ function orderCard(o) {
             <span class="muted">${esc(it.color)} · Taille ${esc(it.size)} · Qté ${it.qty}</span></div></li>`).join('')}
         </ul>
         <div>
+          ${o.note ? `<p class="order-note">« ${esc(o.note)} »<br><span class="muted">— L’équipe Lounge</span></p>` : ''}
           <h4>Suivi</h4>
           ${timeline(o)}
           <p class="muted" style="font-size:13px">Dernière mise à jour : ${fmtDateTime(last.at)}</p>
@@ -265,94 +275,24 @@ function orderCard(o) {
 async function viewDashboard() {
   const orders = await api('/api/orders');
   const count = (f) => orders.filter(f).length;
-  const pieces = orders.filter((o) => o.status !== 'refusee').reduce((n, o) => n + o.items.reduce((a, i) => a + i.qty, 0), 0);
   $app.innerHTML = `
     <section class="welcome"><div class="inner">
       <div><div class="eyebrow">${me.type === 'partenaire' ? 'Espace partenaire' : 'Espace influenceur'}</div>
         <h1>Bonjour ${esc(me.firstName)}</h1></div>
-      <div><div class="eyebrow">Votre code promo</div><span class="promo-code">${esc(me.promoCode)}</span></div>
     </div></section>
     <div class="container">
       <div class="stats">
-        <div class="stat"><div class="value">${orders.length}</div><div class="label">Demandes</div></div>
-        <div class="stat"><div class="value">${count((o) => ['en_attente', 'validee', 'en_preparation'].includes(o.status))}</div><div class="label">En cours</div></div>
+        <div class="stat"><div class="value">${count((o) => o.status !== 'refusee')}</div><div class="label">Envois</div></div>
+        <div class="stat"><div class="value">${count((o) => ['en_attente', 'validee', 'en_preparation'].includes(o.status))}</div><div class="label">En préparation</div></div>
         <div class="stat"><div class="value">${count((o) => o.status === 'expediee')}</div><div class="label">En livraison</div></div>
-        <div class="stat"><div class="value">${pieces}</div><div class="label">Pièces reçues / prévues</div></div>
+        <div class="stat"><div class="value">${count((o) => o.status === 'livree')}</div><div class="label">Reçus</div></div>
       </div>
-      <div class="section-head"><h2>Mes commandes spéciales</h2><a class="btn" href="#/nouvelle-commande">Nouvelle demande</a></div>
+      <div class="section-head"><h2>Mes commandes offertes</h2></div>
       ${orders.length ? orders.map(orderCard).join('') : `
-        <div class="empty"><h3>Aucune commande pour le moment</h3>
-        <p class="muted">Sélectionnez vos pièces préférées pour votre prochain contenu.</p>
-        <a class="btn" href="#/nouvelle-commande">Faire une demande</a></div>`}
+        <div class="empty"><h3>Aucun envoi pour le moment</h3>
+        <p class="muted">Dès que l’équipe Lounge vous prépare un colis, vous pourrez suivre son avancement ici.</p>
+        <a class="btn outline" href="#/profil">Vérifier mon adresse et mes tailles</a></div>`}
     </div>`;
-}
-
-async function viewNewOrder() {
-  if (!products.length) products = await api('/api/products');
-  const opt = (arr, sel) => arr.map((v) => `<option ${v === sel ? 'selected' : ''}>${esc(v)}</option>`).join('');
-  $app.innerHTML = `
-    <div class="container">
-      <div class="section-head"><div><div class="eyebrow">Commande spéciale influ</div><h1>Nouvelle demande</h1></div></div>
-      <div class="order-layout">
-      <div class="product-grid">
-        ${products.map((p) => `
-          <div class="product" data-id="${p.id}">
-            <div class="visual"><span>${esc(p.category)}</span></div>
-            <div class="info">
-              <h3>${esc(p.name)}</h3>
-              <div class="opts">
-                <select class="c" aria-label="Coloris">${opt(p.colors)}</select>
-                <select class="s" aria-label="Taille">${opt(p.sizes, p.sizes.includes(me.sizes?.top) && p.category !== 'Culottes' ? me.sizes.top : (p.sizes.includes(me.sizes?.bottom) ? me.sizes.bottom : 'M'))}</select>
-                <input class="q" type="number" inputmode="numeric" min="1" max="5" value="1" aria-label="Quantité">
-              </div>
-              <button class="btn outline small block add">Ajouter</button>
-            </div>
-          </div>`).join('')}
-      </div>
-      <a href="#" class="cart-fab" id="fab" hidden>Ma sélection (<span id="fabc">0</span>) ↓</a>
-      <div class="cart" id="cart"><div>
-        <h3>Ma sélection (<span id="cc">0</span>)</h3>
-        <ul class="cart-list" id="cl"></ul>
-        <form id="f">
-          <div class="field"><label>Campagne / contenu prévu</label><input name="campaign" placeholder="ex. Reel Instagram — hiver"></div>
-          <div class="field"><label>Note pour l’équipe</label><textarea name="note" placeholder="Date de publication, précisions…"></textarea></div>
-          <div class="form-error" id="err"></div>
-          <button class="btn block" id="submit">Envoyer ma demande</button>
-        </form>
-      </div></div>
-      </div>
-    </div>`;
-
-  const renderCart = () => {
-    document.getElementById('cc').textContent = cart.length;
-    document.getElementById('cl').innerHTML = cart.map((it, i) => `<li><span>${esc(it.name)} — ${esc(it.color)} · ${esc(it.size)} × ${it.qty}</span>
-      <button type="button" class="linklike" data-rm="${i}">Retirer</button></li>`).join('') || '<li class="muted">Aucune pièce sélectionnée.</li>';
-    document.getElementById('submit').disabled = !cart.length;
-    document.getElementById('fabc').textContent = cart.length;
-    document.getElementById('fab').hidden = !cart.length;
-  };
-  document.getElementById('fab').onclick = (e) => { e.preventDefault(); document.getElementById('cart').scrollIntoView({ behavior: 'smooth' }); };
-  $app.querySelectorAll('.product .add').forEach((b) => b.onclick = () => {
-    if (cart.length >= 10) return toast('10 articles maximum par demande.');
-    const card = b.closest('.product');
-    const p = products.find((x) => x.id === card.dataset.id);
-    cart.push({ productId: p.id, name: p.name, color: card.querySelector('.c').value, size: card.querySelector('.s').value, qty: Math.min(Math.max(+card.querySelector('.q').value || 1, 1), 5) });
-    renderCart();
-    toast(`${p.name} ajouté à votre sélection`);
-  });
-  document.getElementById('cl').onclick = (e) => {
-    if (e.target.dataset.rm !== undefined) { cart.splice(+e.target.dataset.rm, 1); renderCart(); }
-  };
-  document.getElementById('f').onsubmit = async (e) => {
-    e.preventDefault();
-    try {
-      const o = await api('/api/orders', { method: 'POST', body: { ...formData(e.target), items: cart } });
-      cart = [];
-      toast(`Demande ${o.number} envoyée !`);
-      location.hash = '#/tableau-de-bord';
-    } catch (er) { document.getElementById('err').textContent = er.message; }
-  };
-  renderCart();
 }
 
 function viewProfile() {
@@ -402,45 +342,40 @@ function viewProfile() {
   };
 }
 
-async function viewAdmin(tab = 'orders') {
-  const [orders, users] = await Promise.all([api('/api/admin/orders'), api('/api/admin/users')]);
+function adminHead(title, eyebrow = 'Équipe Lounge', action = '') {
+  return `<div class="section-head"><div><div class="eyebrow">${eyebrow}</div><h1>${title}</h1></div>${action}</div>`;
+}
+const userLabel = (u) => `${u.firstName} ${u.lastName}${u.instagram ? ' — @' + u.instagram : ''}`;
+
+async function viewAdminOrders() {
+  const orders = await api('/api/admin/orders');
+  const filter = routeParam('statut') || '';
+  const shown = filter ? orders.filter((o) => o.status === filter) : orders;
   const statusOpts = (sel) => Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${v}</option>`).join('');
   $app.innerHTML = `
     <div class="container">
-      <div class="section-head"><div><div class="eyebrow">Équipe Lounge</div><h1>Administration</h1></div></div>
-      <div class="tabs">
-        <button data-tab="orders" class="${tab === 'orders' ? 'active' : ''}">Commandes (${orders.length})</button>
-        <button data-tab="users" class="${tab === 'users' ? 'active' : ''}">Comptes (${users.length})</button>
+      ${adminHead('Commandes offertes', 'Gifting', '<a class="btn" href="#/admin/nouvelle-commande">Nouvelle commande</a>')}
+      <div class="filters">
+        <label for="flt">Statut</label>
+        <select id="flt"><option value="">Tous (${orders.length})</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${k === filter ? 'selected' : ''}>${v} (${orders.filter((o) => o.status === k).length})</option>`).join('')}</select>
       </div>
       <div class="table-wrap">
-      ${tab === 'orders' ? `
-        <table class="admin-table"><thead><tr><th>N°</th><th>Date</th><th>Partenaire</th><th>Articles</th><th>Statut</th><th>Transporteur</th><th>N° de suivi</th><th></th></tr></thead><tbody>
-        ${orders.map((o) => `<tr data-id="${o.id}">
+        <table class="admin-table"><thead><tr><th>N°</th><th>Date</th><th>Influenceur</th><th>Articles</th><th>Statut</th><th>Transporteur</th><th>N° de suivi</th><th></th></tr></thead><tbody>
+        ${shown.map((o) => `<tr data-id="${o.id}">
           <td><strong>${esc(o.number)}</strong></td>
           <td>${fmtDate(o.createdAt)}</td>
           <td>${o.user ? `${esc(o.user.firstName)} ${esc(o.user.lastName)}<br><span class="muted">${o.user.instagram ? '@' + esc(o.user.instagram) : esc(o.user.email)}</span>` : '—'}
             ${o.campaign ? `<br><em class="muted">${esc(o.campaign)}</em>` : ''}${o.note ? `<br><span class="muted">« ${esc(o.note)} »</span>` : ''}</td>
           <td>${o.items.map((i) => `${esc(i.name)} — ${esc(i.color)} ${esc(i.size)} ×${i.qty}`).join('<br>')}</td>
-          <td><select class="st">${statusOpts(o.status)}</select></td>
-          <td><input class="ca" value="${esc(o.carrier)}" placeholder="Colissimo…"></td>
-          <td><input class="tr" value="${esc(o.tracking)}"></td>
-          <td><button class="btn small save">OK</button></td>
-        </tr>`).join('') || '<tr><td colspan="8" class="muted">Aucune commande.</td></tr>'}
-        </tbody></table>` : `
-        <table class="admin-table"><thead><tr><th>Nom</th><th>Type</th><th>E-mail</th><th>Réseaux</th><th>Code promo</th><th>Tailles</th><th>Inscription</th></tr></thead><tbody>
-        ${users.map((u) => `<tr>
-          <td>${esc(u.firstName)} ${esc(u.lastName)}${u.company ? `<br><span class="muted">${esc(u.company)}</span>` : ''}</td>
-          <td>${esc(u.type)}</td>
-          <td>${esc(u.email)}<br><span class="muted">${esc(u.phone)}</span></td>
-          <td>${u.instagram ? 'IG @' + esc(u.instagram) : ''}${u.snapchat ? '<br>SC @' + esc(u.snapchat) : ''}${u.tiktok ? '<br>TT @' + esc(u.tiktok) : ''}${u.followers ? '<br>' + esc(u.followers) : ''}</td>
-          <td>${esc(u.promoCode)}</td>
-          <td>${esc(u.sizes?.top || '—')} / ${esc(u.sizes?.bottom || '—')}</td>
-          <td>${fmtDate(u.createdAt)}</td>
-        </tr>`).join('') || '<tr><td colspan="7" class="muted">Aucun compte.</td></tr>'}
-        </tbody></table>`}
+          <td><select class="st" aria-label="Statut">${statusOpts(o.status)}</select></td>
+          <td><input class="ca" value="${esc(o.carrier)}" placeholder="Colissimo…" aria-label="Transporteur"></td>
+          <td><input class="tr" value="${esc(o.tracking)}" aria-label="Numéro de suivi"></td>
+          <td class="actions"><button type="button" class="btn small save">Enregistrer</button><button type="button" class="linklike del">Supprimer</button></td>
+        </tr>`).join('') || `<tr><td colspan="8" class="muted">Aucune commande. <a href="#/admin/nouvelle-commande">Créer une commande</a></td></tr>`}
+        </tbody></table>
       </div>
     </div>`;
-  $app.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => viewAdmin(b.dataset.tab));
+  document.getElementById('flt').onchange = (e) => { location.hash = e.target.value ? `#/admin?statut=${e.target.value}` : '#/admin'; };
   $app.querySelectorAll('.save').forEach((b) => b.onclick = async () => {
     const tr = b.closest('tr');
     try {
@@ -450,6 +385,135 @@ async function viewAdmin(tab = 'orders') {
       toast('Commande mise à jour');
     } catch (er) { toast(er.message); }
   });
+  $app.querySelectorAll('.del').forEach((b) => b.onclick = async () => {
+    const tr = b.closest('tr');
+    if (!confirm(`Supprimer la commande ${tr.querySelector('strong').textContent} ?`)) return;
+    try { await api(`/api/admin/orders/${tr.dataset.id}`, { method: 'DELETE' }); toast('Commande supprimée'); viewAdminOrders(); }
+    catch (er) { toast(er.message); }
+  });
+}
+
+async function viewAdminNewOrder() {
+  const [users, prods] = await Promise.all([api('/api/admin/users'), products.length ? products : api('/api/products')]);
+  products = prods;
+  let selectedId = routeParam('u') || '';
+  const opt = (arr, sel) => arr.map((v) => `<option ${v === sel ? 'selected' : ''}>${esc(v)}</option>`).join('');
+  if (!users.length) {
+    $app.innerHTML = `<div class="container">${adminHead('Nouvelle commande', 'Gifting')}
+      <div class="empty"><h3>Aucun influenceur inscrit</h3><p class="muted">Les influenceurs créent leur compte avec le code d’inscription. Ils apparaîtront ensuite ici.</p></div></div>`;
+    return;
+  }
+  $app.innerHTML = `
+    <div class="container">
+      ${adminHead('Nouvelle commande', 'Gifting')}
+      <div class="field recipient">
+        <label for="who">Influenceur / partenaire *</label>
+        <select id="who"><option value="">— Choisir —</option>${users.map((u) => `<option value="${u.id}" ${u.id === selectedId ? 'selected' : ''}>${esc(userLabel(u))}</option>`).join('')}</select>
+        <p class="muted recipient-info" id="whoinfo"></p>
+      </div>
+      <div class="order-layout">
+      <div class="product-grid">
+        ${products.map((p) => `
+          <div class="product" data-id="${p.id}">
+            <div class="visual"><span>${esc(p.category)}</span></div>
+            <div class="info">
+              <h3>${esc(p.name)}</h3>
+              <div class="opts">
+                <select class="c" aria-label="Coloris">${opt(p.colors)}</select>
+                <select class="s" aria-label="Taille">${opt(p.sizes, 'M')}</select>
+                <input class="q" type="number" inputmode="numeric" min="1" max="20" value="1" aria-label="Quantité">
+              </div>
+              <button type="button" class="btn outline small block add">Ajouter</button>
+            </div>
+          </div>`).join('')}
+      </div>
+      <a href="#" class="cart-fab" id="fab" hidden>Sélection (<span id="fabc">0</span>) ↓</a>
+      <div class="cart" id="cart"><div>
+        <h3>Commande (<span id="cc">0</span>)</h3>
+        <ul class="cart-list" id="cl"></ul>
+        <form id="f">
+          <div class="field"><label>Campagne / contenu prévu</label><input name="campaign" placeholder="ex. Reel Instagram — hiver"></div>
+          <div class="field"><label>Message à l’influenceur</label><textarea name="note" placeholder="Visible par l’influenceur dans son espace"></textarea></div>
+          <div class="form-error" id="err"></div>
+          <button class="btn block" id="submit">Créer la commande</button>
+        </form>
+      </div></div>
+      </div>
+    </div>`;
+
+  const who = document.getElementById('who');
+  const applyUser = () => {
+    selectedId = who.value;
+    const u = users.find((x) => x.id === selectedId);
+    const a = u?.address || {};
+    document.getElementById('whoinfo').innerHTML = u
+      ? `Livraison : ${esc([a.line1, a.zip, a.city, a.country].filter(Boolean).join(', ') || 'adresse non renseignée')} · Tailles : haut ${esc(u.sizes?.top || '—')} / bas ${esc(u.sizes?.bottom || '—')}`
+      : '';
+    if (!u) return;
+    $app.querySelectorAll('.product').forEach((card) => {
+      const p = products.find((x) => x.id === card.dataset.id);
+      const pref = ['Culottes'].includes(p.category) || p.id === 'leggings' || p.id === 'boxer-men' ? u.sizes?.bottom : u.sizes?.top;
+      if (pref && p.sizes.includes(pref)) card.querySelector('.s').value = pref;
+    });
+  };
+  who.onchange = applyUser;
+  applyUser();
+
+  const renderCart = () => {
+    document.getElementById('cc').textContent = cart.length;
+    document.getElementById('cl').innerHTML = cart.map((it, i) => `<li><span>${esc(it.name)} — ${esc(it.color)} · ${esc(it.size)} × ${it.qty}</span>
+      <button type="button" class="linklike" data-rm="${i}">Retirer</button></li>`).join('') || '<li class="muted">Aucune pièce sélectionnée.</li>';
+    document.getElementById('submit').disabled = !cart.length;
+    document.getElementById('fabc').textContent = cart.length;
+    document.getElementById('fab').hidden = !cart.length;
+  };
+  document.getElementById('fab').onclick = (e) => { e.preventDefault(); document.getElementById('cart').scrollIntoView({ behavior: 'smooth' }); };
+  $app.querySelectorAll('.product .add').forEach((b) => b.onclick = () => {
+    if (cart.length >= 30) return toast('30 lignes maximum par commande.');
+    const card = b.closest('.product');
+    const p = products.find((x) => x.id === card.dataset.id);
+    cart.push({ productId: p.id, name: p.name, color: card.querySelector('.c').value, size: card.querySelector('.s').value, qty: Math.min(Math.max(+card.querySelector('.q').value || 1, 1), 20) });
+    renderCart();
+    toast(`${p.name} ajouté`);
+  });
+  document.getElementById('cl').onclick = (e) => {
+    if (e.target.dataset.rm !== undefined) { cart.splice(+e.target.dataset.rm, 1); renderCart(); }
+  };
+  document.getElementById('f').onsubmit = async (e) => {
+    e.preventDefault();
+    const err = document.getElementById('err');
+    if (!selectedId) { err.textContent = 'Choisissez un influenceur.'; who.focus(); return; }
+    try {
+      const o = await api('/api/admin/orders', { method: 'POST', body: { ...formData(e.target), userId: selectedId, items: cart } });
+      cart = [];
+      toast(`Commande ${o.number} créée`);
+      location.hash = '#/admin';
+    } catch (er) { err.textContent = er.message; }
+  };
+  renderCart();
+}
+
+async function viewAdminUsers() {
+  const [users, orders] = await Promise.all([api('/api/admin/users'), api('/api/admin/orders')]);
+  const nb = (id) => orders.filter((o) => o.userId === id).length;
+  $app.innerHTML = `
+    <div class="container">
+      ${adminHead(`Influenceurs (${users.length})`)}
+      <div class="table-wrap">
+        <table class="admin-table"><thead><tr><th>Nom</th><th>Type</th><th>Contact</th><th>Réseaux</th><th>Adresse</th><th>Tailles</th><th>Commandes</th><th></th></tr></thead><tbody>
+        ${users.map((u) => `<tr>
+          <td>${esc(u.firstName)} ${esc(u.lastName)}${u.company ? `<br><span class="muted">${esc(u.company)}</span>` : ''}<br><span class="muted">Inscrit le ${fmtDate(u.createdAt)}</span></td>
+          <td>${esc(u.type)}</td>
+          <td>${esc(u.email)}<br><span class="muted">${esc(u.phone)}</span></td>
+          <td>${u.instagram ? 'IG @' + esc(u.instagram) : ''}${u.snapchat ? '<br>SC @' + esc(u.snapchat) : ''}${u.tiktok ? '<br>TT @' + esc(u.tiktok) : ''}${u.followers ? '<br><span class="muted">' + esc(u.followers) + ' abonnés</span>' : ''}</td>
+          <td>${esc([u.address?.line1, [u.address?.zip, u.address?.city].filter(Boolean).join(' '), u.address?.country].filter(Boolean).join(', ') || '—')}</td>
+          <td>${esc(u.sizes?.top || '—')} / ${esc(u.sizes?.bottom || '—')}</td>
+          <td>${nb(u.id)}</td>
+          <td><a class="btn small" href="#/admin/nouvelle-commande?u=${u.id}">Créer une commande</a></td>
+        </tr>`).join('') || '<tr><td colspan="8" class="muted">Aucun compte. Les influenceurs s’inscrivent avec le code d’inscription.</td></tr>'}
+        </tbody></table>
+      </div>
+    </div>`;
 }
 
 // ---------- Démarrage ----------

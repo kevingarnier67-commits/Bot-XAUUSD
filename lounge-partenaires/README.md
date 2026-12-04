@@ -1,6 +1,8 @@
 # Lounge — Espace Influenceurs & Partenaires
 
-Site dédié aux influenceurs et partenaires Lounge Underwear : création de compte, demandes de commandes spéciales « influ », suivi des commandes, et un espace d'administration pour l'équipe.
+Site de **gifting** Lounge Underwear. L'équipe Lounge (admin) crée les commandes offertes. Chaque influenceur se connecte pour suivre l'état de ses envois.
+
+Mise en ligne sur contact-lounge.com : voir [deploy/DEPLOIEMENT.md](deploy/DEPLOIEMENT.md).
 
 ## Lancer le site
 
@@ -9,7 +11,7 @@ cd lounge-partenaires
 npm start            # → http://localhost:3000
 ```
 
-Aucune dépendance à installer (Node 18+). Variables d'environnement facultatives : `PORT`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `REGISTRATION_CODE`.
+Aucune dépendance à installer (Node 18+). Variables d'environnement facultatives : `PORT`, `HOST`, `DB_FILE`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `REGISTRATION_CODE`.
 
 **Code d'inscription** exigé pour créer un compte : `OCELWD26` (majuscules/minuscules indifférentes, modifiable via `REGISTRATION_CODE`).
 
@@ -18,15 +20,14 @@ Aucune dépendance à installer (Node 18+). Variables d'environnement facultativ
 ## Fonctionnalités
 
 **Influenceurs / partenaires**
-- Inscription (influenceur·se ou partenaire) — obligatoires : e-mail, mot de passe, Instagram, Snapchat, code d'inscription (+ prénom/nom) ; facultatifs : TikTok, abonnés, adresse, tailles
-- Code promo personnel généré automatiquement (ex. `LEASTYLE15`)
-- Nouvelle demande : choix des pièces (coloris, taille, quantité), campagne prévue, note pour l'équipe
-- Tableau de bord : statistiques + suivi de chaque commande (Demande reçue → Validée → En préparation → Expédiée → Livrée), transporteur, n° de suivi avec lien direct (Colissimo, Chronopost, DHL, UPS, Mondial Relay)
-- Profil modifiable (adresse, tailles, mot de passe)
+- Inscription avec le code `OCELWD26`. Champs obligatoires : e-mail, mot de passe, Instagram, Snapchat, prénom et nom. Champs facultatifs : TikTok, abonnés, adresse, tailles.
+- « Mes commandes offertes » : suivi de chaque envoi, consultation uniquement (Commande créée → Validée → En préparation → Expédiée → Livrée), avec le transporteur, le n° de suivi et un lien direct (Colissimo, Chronopost, DHL, UPS, Mondial Relay), ainsi que le message de l'équipe.
+- Profil modifiable (adresse, tailles, réseaux, mot de passe)
 
 **Équipe Lounge (admin)**
-- Liste de toutes les commandes : changement de statut, transporteur, n° de suivi
-- Liste des comptes inscrits
+- **Nouvelle commande** : choix de l'influenceur, puis des pièces (coloris, taille, quantité). Les tailles sont pré-remplies depuis son profil. Champs campagne et message.
+- **Commandes** : filtre par statut, changement de statut, transporteur et n° de suivi, suppression.
+- **Influenceurs** : liste des inscrits (réseaux, adresse, tailles, nombre de commandes) avec un bouton « Créer une commande ».
 
 ## Structure
 
