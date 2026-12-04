@@ -14,6 +14,17 @@ const STATUS = {
 };
 const FLOW = ['en_attente', 'validee', 'en_preparation', 'expediee', 'livree'];
 const SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
+const COLORS = {
+  'Noir': '#1a1a1a', 'Blanc': '#ffffff', 'Nude': '#e4c7b1', 'Mocha': '#7a5a46', 'Rose poudré': '#ecc9c6',
+  'Ivoire': '#f6f0e3', 'Bordeaux': '#6e1f2e', 'Gris chiné': '#b9b7b4', 'Gris': '#9c9c9c', 'Sauge': '#a9b59c', 'Crème': '#f2e8d5',
+};
+const swatch = (c) => COLORS[c] || 'var(--nude-dark)';
+const fmtShort = (iso) => new Date(iso).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+const TITLES = {
+  '#/': 'Programme influenceurs', '#/connexion': 'Connexion', '#/inscription': 'Inscription',
+  '#/tableau-de-bord': 'Mes commandes offertes', '#/profil': 'Mon profil',
+  '#/admin': 'Commandes', '#/admin/nouvelle-commande': 'Nouvelle commande', '#/admin/influenceurs': 'Influenceurs',
+};
 const currentRoute = () => (location.hash || '#/').split('?')[0];
 const routeParam = (k) => new URLSearchParams((location.hash.split('?')[1]) || '').get(k);
 
@@ -119,6 +130,7 @@ async function router() {
     location.hash = me.role === 'admin' ? '#/admin' : '#/tableau-de-bord';
     return;
   }
+  document.title = `${TITLES[route] || 'Espace partenaires'} — Lounge`;
   renderNav();
   window.scrollTo(0, 0);
   try { await routes[route](); }
@@ -248,7 +260,7 @@ function orderCard(o) {
   const url = o.tracking && trackingUrl(o.carrier, o.tracking);
   const last = o.history[o.history.length - 1];
   return `
-    <article class="order-card">
+    <article class="order-card${o.status === 'refusee' ? ' is-cancelled' : ''}">
       <div class="order-head">
         <div><span class="num">${esc(o.number)}</span> <span class="muted">· ${fmtDate(o.createdAt)}</span>
           ${o.campaign ? `<span class="muted">· ${esc(o.campaign)}</span>` : ''}</div>
@@ -256,24 +268,26 @@ function orderCard(o) {
       </div>
       <div class="order-body">
         <ul class="items">
-          ${o.items.map((it) => `<li><div class="thumb"></div><div><strong>${esc(it.name)}</strong><br>
+          ${o.items.map((it) => `<li><div class="thumb" style="--sw:${swatch(it.color)}"></div><div><strong>${esc(it.name)}</strong><br>
             <span class="muted">${esc(it.color)} · Taille ${esc(it.size)} · Qté ${it.qty}</span></div></li>`).join('')}
         </ul>
         <div>
           ${o.note ? `<p class="order-note">« ${esc(o.note)} »<br><span class="muted">— L’équipe Lounge</span></p>` : ''}
           <h4>Suivi</h4>
           ${timeline(o)}
-          <p class="muted" style="font-size:13px">Dernière mise à jour : ${fmtDateTime(last.at)}</p>
+          <p class="muted small">Dernière mise à jour : ${fmtDateTime(last.at)}</p>
           ${o.tracking ? `<p class="tracking">${esc(o.carrier || 'Transporteur')} — n° <code>${esc(o.tracking)}</code>
             ${url ? `<br><a href="${url}" target="_blank" rel="noopener">Suivre mon colis →</a>` : ''}</p>` : ''}
-          <p class="muted" style="font-size:13px">Livraison : ${esc([o.shipping.line1, o.shipping.zip, o.shipping.city].filter(Boolean).join(', ') || 'adresse du profil')}</p>
+          ${o.status === 'refusee' ? '' : (o.shipping.line1
+            ? `<p class="muted small">Livraison : ${esc([o.shipping.line1, o.shipping.zip, o.shipping.city].filter(Boolean).join(', '))}</p>`
+            : `<p class="muted small">Adresse de livraison non renseignée — <a href="#/profil">compléter mon profil</a></p>`)}
         </div>
       </div>
     </article>`;
 }
 
 async function viewDashboard() {
-  const orders = await api('/api/orders');
+  const orders = (await api('/api/orders')).sort((a, b) => (a.status === 'refusee') - (b.status === 'refusee'));
   const count = (f) => orders.filter(f).length;
   $app.innerHTML = `
     <section class="welcome"><div class="inner">
@@ -342,7 +356,7 @@ function viewProfile() {
   };
 }
 
-function adminHead(title, eyebrow = 'Équipe Lounge', action = '') {
+function adminHead(title, eyebrow = 'Administration', action = '') {
   return `<div class="section-head"><div><div class="eyebrow">${eyebrow}</div><h1>${title}</h1></div>${action}</div>`;
 }
 const userLabel = (u) => `${u.firstName} ${u.lastName}${u.instagram ? ' — @' + u.instagram : ''}`;
@@ -354,36 +368,43 @@ async function viewAdminOrders() {
   const statusOpts = (sel) => Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${v}</option>`).join('');
   $app.innerHTML = `
     <div class="container">
-      ${adminHead('Commandes offertes', 'Gifting', '<a class="btn" href="#/admin/nouvelle-commande">Nouvelle commande</a>')}
+      ${adminHead('Commandes offertes', 'Administration', '<a class="btn" href="#/admin/nouvelle-commande">Nouvelle commande</a>')}
       <div class="filters">
         <label for="flt">Statut</label>
         <select id="flt"><option value="">Tous (${orders.length})</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${k === filter ? 'selected' : ''}>${v} (${orders.filter((o) => o.status === k).length})</option>`).join('')}</select>
       </div>
       <div class="table-wrap">
-        <table class="admin-table"><thead><tr><th>N°</th><th>Date</th><th>Influenceur</th><th>Articles</th><th>Statut</th><th>Transporteur</th><th>N° de suivi</th><th></th></tr></thead><tbody>
+        <table class="admin-table"><thead><tr><th>N°</th><th>Date</th><th>Influenceur</th><th>Articles</th><th>Statut</th><th>Expédition</th><th></th></tr></thead><tbody>
         ${shown.map((o) => `<tr data-id="${o.id}">
-          <td><strong>${esc(o.number)}</strong></td>
-          <td>${fmtDate(o.createdAt)}</td>
-          <td>${o.user ? `${esc(o.user.firstName)} ${esc(o.user.lastName)}<br><span class="muted">${o.user.instagram ? '@' + esc(o.user.instagram) : esc(o.user.email)}</span>` : '—'}
+          <td data-label="N°" class="nowrap"><strong>${esc(o.number)}</strong></td>
+          <td data-label="Date" class="nowrap">${fmtShort(o.createdAt)}</td>
+          <td data-label="Influenceur">${o.user ? `${esc(o.user.firstName)} ${esc(o.user.lastName)}<br><span class="muted">${o.user.instagram ? '@' + esc(o.user.instagram) : esc(o.user.email)}</span>` : '—'}
             ${o.campaign ? `<br><em class="muted">${esc(o.campaign)}</em>` : ''}${o.note ? `<br><span class="muted">« ${esc(o.note)} »</span>` : ''}</td>
-          <td>${o.items.map((i) => `${esc(i.name)} — ${esc(i.color)} ${esc(i.size)} ×${i.qty}`).join('<br>')}</td>
-          <td><select class="st" aria-label="Statut">${statusOpts(o.status)}</select></td>
-          <td><input class="ca" value="${esc(o.carrier)}" placeholder="Colissimo…" aria-label="Transporteur"></td>
-          <td><input class="tr" value="${esc(o.tracking)}" aria-label="Numéro de suivi"></td>
-          <td class="actions"><button type="button" class="btn small save">Enregistrer</button><button type="button" class="linklike del">Supprimer</button></td>
-        </tr>`).join('') || `<tr><td colspan="8" class="muted">Aucune commande. <a href="#/admin/nouvelle-commande">Créer une commande</a></td></tr>`}
+          <td data-label="Articles"><ul class="mini-items">${o.items.map((i) => `<li><span class="dot-sw" style="--sw:${swatch(i.color)}"></span>${esc(i.name)} <span class="muted">${esc(i.color)} · ${esc(i.size)} · ×${i.qty}</span></li>`).join('')}</ul></td>
+          <td data-label="Statut"><select class="st" aria-label="Statut">${statusOpts(o.status)}</select></td>
+          <td data-label="Expédition" class="ship"><input class="ca" value="${esc(o.carrier)}" placeholder="Transporteur" aria-label="Transporteur"><input class="tr" value="${esc(o.tracking)}" placeholder="N° de suivi" aria-label="Numéro de suivi"></td>
+          <td class="actions"><button type="button" class="btn small save" disabled>Enregistrer</button><button type="button" class="linklike del">Supprimer</button></td>
+        </tr>`).join('') || `<tr><td colspan="7" class="muted">Aucune commande. <a href="#/admin/nouvelle-commande">Créer une commande</a></td></tr>`}
         </tbody></table>
       </div>
     </div>`;
   document.getElementById('flt').onchange = (e) => { location.hash = e.target.value ? `#/admin?statut=${e.target.value}` : '#/admin'; };
+  $app.querySelectorAll('tbody tr[data-id]').forEach((tr) => {
+    const btn = tr.querySelector('.save');
+    const markDirty = () => { btn.disabled = false; btn.textContent = 'Enregistrer'; tr.classList.add('dirty'); };
+    tr.querySelectorAll('select, input').forEach((el) => { el.oninput = markDirty; el.onchange = markDirty; });
+  });
   $app.querySelectorAll('.save').forEach((b) => b.onclick = async () => {
     const tr = b.closest('tr');
+    b.disabled = true;
     try {
       await api(`/api/admin/orders/${tr.dataset.id}`, { method: 'PATCH', body: {
         status: tr.querySelector('.st').value, carrier: tr.querySelector('.ca').value, tracking: tr.querySelector('.tr').value,
       } });
+      b.textContent = 'Enregistré ✓';
+      tr.classList.remove('dirty');
       toast('Commande mise à jour');
-    } catch (er) { toast(er.message); }
+    } catch (er) { b.disabled = false; toast(er.message); }
   });
   $app.querySelectorAll('.del').forEach((b) => b.onclick = async () => {
     const tr = b.closest('tr');
@@ -399,13 +420,13 @@ async function viewAdminNewOrder() {
   let selectedId = routeParam('u') || '';
   const opt = (arr, sel) => arr.map((v) => `<option ${v === sel ? 'selected' : ''}>${esc(v)}</option>`).join('');
   if (!users.length) {
-    $app.innerHTML = `<div class="container">${adminHead('Nouvelle commande', 'Gifting')}
+    $app.innerHTML = `<div class="container">${adminHead('Nouvelle commande', 'Administration')}
       <div class="empty"><h3>Aucun influenceur inscrit</h3><p class="muted">Les influenceurs créent leur compte avec le code d’inscription. Ils apparaîtront ensuite ici.</p></div></div>`;
     return;
   }
   $app.innerHTML = `
     <div class="container">
-      ${adminHead('Nouvelle commande', 'Gifting')}
+      ${adminHead('Nouvelle commande', 'Administration')}
       <div class="field recipient">
         <label for="who">Influenceur / partenaire *</label>
         <select id="who"><option value="">— Choisir —</option>${users.map((u) => `<option value="${u.id}" ${u.id === selectedId ? 'selected' : ''}>${esc(userLabel(u))}</option>`).join('')}</select>
@@ -415,7 +436,7 @@ async function viewAdminNewOrder() {
       <div class="product-grid">
         ${products.map((p) => `
           <div class="product" data-id="${p.id}">
-            <div class="visual"><span>${esc(p.category)}</span></div>
+            <div class="visual" style="--sw:${swatch(p.colors[0])}"><span>${esc(p.category)}</span></div>
             <div class="info">
               <h3>${esc(p.name)}</h3>
               <div class="opts">
@@ -441,6 +462,9 @@ async function viewAdminNewOrder() {
       </div>
     </div>`;
 
+  $app.querySelectorAll('.product .c').forEach((sel) => sel.onchange = () => {
+    sel.closest('.product').querySelector('.visual').style.setProperty('--sw', swatch(sel.value));
+  });
   const who = document.getElementById('who');
   const applyUser = () => {
     selectedId = who.value;
@@ -461,7 +485,7 @@ async function viewAdminNewOrder() {
 
   const renderCart = () => {
     document.getElementById('cc').textContent = cart.length;
-    document.getElementById('cl').innerHTML = cart.map((it, i) => `<li><span>${esc(it.name)} — ${esc(it.color)} · ${esc(it.size)} × ${it.qty}</span>
+    document.getElementById('cl').innerHTML = cart.map((it, i) => `<li><span><span class="dot-sw" style="--sw:${swatch(it.color)}"></span>${esc(it.name)} — ${esc(it.color)} · ${esc(it.size)} × ${it.qty}</span>
       <button type="button" class="linklike" data-rm="${i}">Retirer</button></li>`).join('') || '<li class="muted">Aucune pièce sélectionnée.</li>';
     document.getElementById('submit').disabled = !cart.length;
     document.getElementById('fabc').textContent = cart.length;
@@ -502,14 +526,14 @@ async function viewAdminUsers() {
       <div class="table-wrap">
         <table class="admin-table"><thead><tr><th>Nom</th><th>Type</th><th>Contact</th><th>Réseaux</th><th>Adresse</th><th>Tailles</th><th>Commandes</th><th></th></tr></thead><tbody>
         ${users.map((u) => `<tr>
-          <td>${esc(u.firstName)} ${esc(u.lastName)}${u.company ? `<br><span class="muted">${esc(u.company)}</span>` : ''}<br><span class="muted">Inscrit le ${fmtDate(u.createdAt)}</span></td>
-          <td>${esc(u.type)}</td>
-          <td>${esc(u.email)}<br><span class="muted">${esc(u.phone)}</span></td>
-          <td>${u.instagram ? 'IG @' + esc(u.instagram) : ''}${u.snapchat ? '<br>SC @' + esc(u.snapchat) : ''}${u.tiktok ? '<br>TT @' + esc(u.tiktok) : ''}${u.followers ? '<br><span class="muted">' + esc(u.followers) + ' abonnés</span>' : ''}</td>
-          <td>${esc([u.address?.line1, [u.address?.zip, u.address?.city].filter(Boolean).join(' '), u.address?.country].filter(Boolean).join(', ') || '—')}</td>
-          <td>${esc(u.sizes?.top || '—')} / ${esc(u.sizes?.bottom || '—')}</td>
-          <td>${nb(u.id)}</td>
-          <td><a class="btn small" href="#/admin/nouvelle-commande?u=${u.id}">Créer une commande</a></td>
+          <td data-label="Nom"><strong class="fw-500">${esc(u.firstName)} ${esc(u.lastName)}</strong>${u.company ? `<br><span class="muted">${esc(u.company)}</span>` : ''}<br><span class="muted small">Inscrit le ${fmtShort(u.createdAt)}</span></td>
+          <td data-label="Type"><span class="tag">${u.type === 'partenaire' ? 'Partenaire' : 'Influenceur'}</span></td>
+          <td data-label="Contact">${esc(u.email)}${u.phone ? `<br><span class="muted">${esc(u.phone)}</span>` : ''}</td>
+          <td data-label="Réseaux">${u.instagram ? 'IG @' + esc(u.instagram) : ''}${u.snapchat ? '<br>SC @' + esc(u.snapchat) : ''}${u.tiktok ? '<br>TT @' + esc(u.tiktok) : ''}${u.followers ? '<br><span class="muted">' + esc(u.followers) + ' abonnés</span>' : ''}</td>
+          <td data-label="Adresse">${u.address?.line1 ? esc([u.address.line1, [u.address.zip, u.address.city].filter(Boolean).join(' '), u.address.country].filter(Boolean).join(', ')) : '<span class="muted">Non renseignée</span>'}</td>
+          <td data-label="Tailles" class="nowrap">${u.sizes?.top || u.sizes?.bottom ? `Haut ${esc(u.sizes?.top || '—')} · Bas ${esc(u.sizes?.bottom || '—')}` : '<span class="muted">—</span>'}</td>
+          <td data-label="Commandes">${nb(u.id)}</td>
+          <td class="actions"><a class="btn small" href="#/admin/nouvelle-commande?u=${u.id}">Créer une commande</a></td>
         </tr>`).join('') || '<tr><td colspan="8" class="muted">Aucun compte. Les influenceurs s’inscrivent avec le code d’inscription.</td></tr>'}
         </tbody></table>
       </div>
