@@ -81,6 +81,9 @@ function currentUser(req) {
   const uid = sid && db.sessions[sid];
   return uid ? db.users.find((u) => u.id === uid) : null;
 }
+// Compte admin principal : celui défini par ADMIN_EMAIL (seul autorisé à voir les mots de passe)
+const isMaster = (u) => !!u && u.role === 'admin' && u.email === ADMIN_EMAIL;
+
 function publicUser(u) {
   const { password, promoCode, ...rest } = u;
   return rest;
@@ -150,7 +153,7 @@ async function api(req, res, url) {
 
   if (!user) return send(res, 401, { error: 'Non connecté.' });
 
-  if (pathname === '/api/me' && m === 'GET') return send(res, 200, publicUser(user));
+  if (pathname === '/api/me' && m === 'GET') return send(res, 200, { ...publicUser(user), master: isMaster(user) });
 
   if (pathname === '/api/me' && m === 'PATCH') {
     const b = await readBody(req);
@@ -182,6 +185,14 @@ async function api(req, res, url) {
   if (pathname.startsWith('/api/admin/')) {
     if (user.role !== 'admin') return send(res, 403, { error: 'Accès réservé à l’équipe Lounge.' });
 
+    const pm = pathname.match(/^\/api\/admin\/users\/([\w-]+)\/password$/);
+    if (pm && m === 'GET') {
+      if (!isMaster(user)) return send(res, 403, { error: 'Réservé au compte admin principal.' });
+      const target = db.users.find((u) => u.id === pm[1] && u.role !== 'admin');
+      if (!target) return send(res, 404, { error: 'Compte introuvable.' });
+      console.log(`[admin] mot de passe consulté : ${target.email} par ${user.email} (${new Date().toISOString()})`);
+      return send(res, 200, { password: target.password }, { 'Cache-Control': 'no-store' });
+    }
     if (pathname === '/api/admin/users' && m === 'GET') {
       return send(res, 200, db.users.filter((u) => u.role !== 'admin').map(publicUser));
     }

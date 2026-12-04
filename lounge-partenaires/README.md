@@ -27,6 +27,7 @@ Aucune dépendance à installer (Node 18+). Variables d'environnement facultativ
 **Équipe Lounge (admin)**
 - **Nouvelle commande** : choix de l'influenceur, puis des pièces (coloris, taille, quantité). Les tailles sont pré-remplies depuis son profil. Champs campagne et message.
 - **Commandes** : filtre par statut, changement de statut, transporteur et n° de suivi, suppression.
+- **Mots de passe** (compte admin principal uniquement, celui de `ADMIN_EMAIL`) : colonne « Mot de passe » masquée par défaut, avec les boutons Afficher / Copier. Chaque consultation est notée dans les logs du serveur (`journalctl -u lounge-partenaires`).
 - **Influenceurs** : liste des inscrits (réseaux, adresse, tailles, nombre de commandes) avec un bouton « Créer une commande ».
 
 ## Structure

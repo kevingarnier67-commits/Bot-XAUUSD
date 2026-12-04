@@ -524,20 +524,40 @@ async function viewAdminUsers() {
     <div class="container">
       ${adminHead(`Influenceurs (${users.length})`)}
       <div class="table-wrap">
-        <table class="admin-table"><thead><tr><th>Nom</th><th>Type</th><th>Contact</th><th>Réseaux</th><th>Adresse</th><th>Tailles</th><th>Commandes</th><th></th></tr></thead><tbody>
+        <table class="admin-table"><thead><tr><th>Nom</th><th>Type</th><th>Contact</th>${me.master ? '<th>Mot de passe</th>' : ''}<th>Réseaux</th><th>Adresse</th><th>Tailles</th><th>Commandes</th><th></th></tr></thead><tbody>
         ${users.map((u) => `<tr>
           <td data-label="Nom"><strong class="fw-500">${esc(u.firstName)} ${esc(u.lastName)}</strong>${u.company ? `<br><span class="muted">${esc(u.company)}</span>` : ''}<br><span class="muted small">Inscrit le ${fmtShort(u.createdAt)}</span></td>
           <td data-label="Type"><span class="tag">${u.type === 'partenaire' ? 'Partenaire' : 'Influenceur'}</span></td>
           <td data-label="Contact">${esc(u.email)}${u.phone ? `<br><span class="muted">${esc(u.phone)}</span>` : ''}</td>
+          ${me.master ? `<td data-label="Mot de passe" class="pw-cell" data-uid="${u.id}"><span class="pw-value">••••••••</span><span class="pw-actions"><button type="button" class="linklike pw-show">Afficher</button><button type="button" class="linklike pw-copy" hidden>Copier</button></span></td>` : ''}
           <td data-label="Réseaux">${u.instagram ? 'IG @' + esc(u.instagram) : ''}${u.snapchat ? '<br>SC @' + esc(u.snapchat) : ''}${u.tiktok ? '<br>TT @' + esc(u.tiktok) : ''}${u.followers ? '<br><span class="muted">' + esc(u.followers) + ' abonnés</span>' : ''}</td>
           <td data-label="Adresse">${u.address?.line1 ? esc([u.address.line1, [u.address.zip, u.address.city].filter(Boolean).join(' '), u.address.country].filter(Boolean).join(', ')) : '<span class="muted">Non renseignée</span>'}</td>
           <td data-label="Tailles" class="nowrap">${u.sizes?.top || u.sizes?.bottom ? `Haut ${esc(u.sizes?.top || '—')} · Bas ${esc(u.sizes?.bottom || '—')}` : '<span class="muted">—</span>'}</td>
           <td data-label="Commandes">${nb(u.id)}</td>
           <td class="actions"><a class="btn small" href="#/admin/nouvelle-commande?u=${u.id}">Créer une commande</a></td>
-        </tr>`).join('') || '<tr><td colspan="8" class="muted">Aucun compte. Les influenceurs s’inscrivent avec le code d’inscription.</td></tr>'}
+        </tr>`).join('') || `<tr><td colspan="${me.master ? 9 : 8}" class="muted">Aucun compte. Les influenceurs s’inscrivent avec le code d’inscription.</td></tr>`}
         </tbody></table>
       </div>
     </div>`;
+  $app.querySelectorAll('.pw-cell').forEach((cell) => {
+    const val = cell.querySelector('.pw-value');
+    const show = cell.querySelector('.pw-show');
+    const copy = cell.querySelector('.pw-copy');
+    let pw = null;
+    show.onclick = async () => {
+      if (val.classList.contains('revealed')) {
+        val.textContent = '••••••••'; val.classList.remove('revealed'); show.textContent = 'Afficher'; copy.hidden = true; return;
+      }
+      try {
+        if (pw === null) pw = (await api(`/api/admin/users/${cell.dataset.uid}/password`)).password;
+        val.textContent = pw; val.classList.add('revealed'); show.textContent = 'Masquer'; copy.hidden = false;
+      } catch (er) { toast(er.message); }
+    };
+    copy.onclick = async () => {
+      try { await navigator.clipboard.writeText(pw); toast('Mot de passe copié'); }
+      catch { toast('Copie impossible : sélectionnez le texte'); }
+    };
+  });
 }
 
 // ---------- Démarrage ----------
